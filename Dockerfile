@@ -8,6 +8,9 @@ WORKDIR /app
 
 COPY --chown=mormi:mormi build/libs/app.jar /app/app.jar
 
+# Run by the NCP deploy agent on the VM; see deploy/ncp-deploy.sh.
+COPY deploy/ncp-deploy.sh /deploy/ncp-deploy.sh
+
 USER mormi
 
 EXPOSE 8080
