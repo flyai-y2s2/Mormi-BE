@@ -10,17 +10,17 @@ import org.junit.jupiter.api.Test;
 class DeploymentWorkflowContractTest {
 
     @Test
-    void deploymentPersistsAndInjectsAHiddenObservationIngestKey() throws IOException {
+    void deploymentRequiresObservationIngestKeyFromTheVmEnvironmentFile() throws IOException {
         String workflow = Files.readString(Path.of(".github/workflows/deploy.yml"));
+        String deployment = Files.readString(Path.of("deploy/ncp-deploy.sh"));
 
-        assertThat(workflow).contains("MORMI_OBSERVATION_INGEST_KEY");
-        assertThat(workflow).contains("secrets.MORMI_OBSERVATION_INGEST_KEY");
-        assertThat(workflow).contains("the dedicated observation ingest key is not configured");
-        assertThat(workflow).contains("directory_gid=\"$(stat -c %g /mormi-config)\"");
-        assertThat(workflow).contains("chmod 640 \"${temporary}\"");
-        assertThat(workflow).contains("-v /etc/mormi-backend:/mormi-config:Z");
-        assertThat(workflow).contains("MORMI_OBSERVATION_INGEST_KEY is not configured");
-        assertThat(workflow).doesNotContain("echo \"${observation_ingest_key}\"");
-        assertThat(workflow).doesNotContain("echo \"${OBSERVATION_INGEST_KEY}\"");
+        assertThat(workflow).doesNotContain("secrets.MORMI_OBSERVATION_INGEST_KEY");
+        assertThat(deployment).containsSubsequence(
+                "for key in MORMI_DIALOGUE_BASE_URL MORMI_DIALOGUE_SERVICE_KEY MORMI_OBSERVATION_INGEST_KEY; do",
+                "if [ -z \"$(env_value \"${key}\")\" ]; then",
+                "echo \"${key} is not set in the env file\"",
+                "exit 1",
+                "docker network create",
+                "--env-file \"${MORMI_ENV_FILE}\"");
     }
 }
