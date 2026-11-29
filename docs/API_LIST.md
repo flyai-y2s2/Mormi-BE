@@ -55,16 +55,23 @@
   "access_token": "KMw_gyMdWRtm..."
 }
 
-// POST /v1/auth/educators/signup — 교사. 기관 이름이 정확히 같으면 같은 기관에 합류
+// POST /v1/auth/educators/signup — 교사. 새 기관을 만들 때
 {
   "organization_name": "모르미초등학교", "display_name": "김교사",
   "position": "교사",                 // 교사 | 연구자
   "login_id": "teacher01", "password": "pilot1234"
 }
+// POST /v1/auth/educators/signup — 교사. 같은 기관 교사가 공유한 초대코드로 합류할 때
+{
+  "organization_invite_code": "K7QM2-XRP4A",  // 공백·붙임표·소문자는 무시. organization_name 은 쓰지 않는다
+  "display_name": "박교사", "position": "교사",
+  "login_id": "teacher02", "password": "pilot1234"
+}
 // 201
 {
   "id": 1, "display_name": "김교사", "position": "교사",
   "organization_id": 1, "organization_name": "모르미초등학교",
+  "organization_invite_code": "K7QM2XRP4A",   // 같은 기관 교사에게 공유하는 코드
   "access_token": "wJq3xhJdiA..."
 }
 
@@ -83,6 +90,8 @@
 - **로그인해도 기존 토큰이 죽지 않습니다.** 태블릿과 보호자 휴대폰을 동시에 쓸 수 있습니다.
 - 토큰은 평문 저장하지 않고 SHA-256 해시만 `auth_tokens` 에 보관합니다. 만료는 발급 30일이며 인증에 성공할 때마다 뒤로 밀립니다.
 - `logout` 은 그 요청에 쓰인 토큰만, `logout-all` 은 해당 계정의 모든 토큰을 폐기합니다. 폐기된 토큰은 즉시 401 입니다.
+- **기관 이름이 같아도 같은 기관에 합류시키지 않습니다.** 교사 권한은 기관 단위라서, 이름만으로 합류시키면 기관명을 아는 사람이 그 기관 학생 정보를 볼 수 있습니다. `organization_invite_code` 가 있으면 그 기관에 합류하고, 없으면 `organization_name` 으로 새 기관과 새 초대코드를 만듭니다.
+- 초대코드가 틀리면 400 `invalid_invite_code`, 이름과 코드가 모두 비면 400 `organization_required` 입니다. 코드는 교사 본인의 가입·로그인 응답(`organization_invite_code`)에서 확인합니다. 기존 기관에는 V22 마이그레이션이 코드를 채웁니다.
 - `research_code` 는 연구 식별자 전용이며 인증에 관여하지 않습니다. 교사가 사전 발급한
   참여 번호로 가입하면 그 학급에 자동 재적됩니다 (B-2 절).
 

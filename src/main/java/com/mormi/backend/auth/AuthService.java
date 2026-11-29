@@ -112,8 +112,8 @@ public class AuthService {
     }
 
     /**
-     * 교사 가입. 기관은 이름이 정확히 같으면 같은 기관으로 합류하고, 없으면 새로 만든다.
-     * 파일럿 기관 수가 적어 이름 충돌보다 "같은 학교 교사가 따로 노는" 쪽이 더 큰 문제다.
+     * 교사 가입. 초대코드가 있으면 그 기관에 합류하고, 없으면 새 기관을 만든다.
+     * 교사 권한은 기관 단위라서, 이름만 같다고 합류시키면 그 기관 학생 정보가 노출된다.
      */
     @Transactional
     public EducatorResponse educatorSignup(EducatorSignupRequest request) {
@@ -121,9 +121,7 @@ public class AuthService {
         if (accountRepository.existsByLoginId(loginId)) {
             throw ApiException.conflict("login_id_taken", "이미 사용 중인 아이디입니다.");
         }
-        String organizationName = request.organizationName().trim();
-        Organization organization = organizationRepository.findByName(organizationName)
-                .orElseGet(() -> organizationRepository.save(Organization.of(organizationName)));
+        Organization organization = resolveOrganization(request);
 
         Account account = accountRepository.save(Account.register(
                 loginId, passwordEncoder.encode(request.password()), Account.ROLE_EDUCATOR));
@@ -132,6 +130,34 @@ public class AuthService {
                 account.getId()));
 
         return EducatorResponse.of(educator, organization, issueToken(account.getId()));
+    }
+
+    private Organization resolveOrganization(EducatorSignupRequest request) {
+        String inviteCode = Organization.normalizeInviteCode(request.organizationInviteCode());
+        String organizationName = request.organizationName() == null
+                ? "" : request.organizationName().trim();
+        if (!inviteCode.isEmpty()) {
+            // 코드가 틀렸을 때 기관 존재 여부를 따로 알려 주지 않는다.
+            return organizationRepository.findByInviteCode(inviteCode)
+                    .orElseThrow(() -> ApiException.badRequest(
+                            "invalid_invite_code", "초대코드를 다시 확인해 주세요."));
+        }
+        if (organizationName.isEmpty()) {
+            throw ApiException.badRequest(
+                    "organization_required", "기관 이름이나 초대코드를 적어 주세요.");
+        }
+        return organizationRepository.save(Organization.of(organizationName, uniqueInviteCode()));
+    }
+
+    private String uniqueInviteCode() {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            String code = Organization.newInviteCode();
+            if (!organizationRepository.existsByInviteCode(code)) {
+                return code;
+            }
+        }
+        throw ApiException.serviceUnavailable(
+                "invite_code_unavailable", "잠시 후 다시 시도해 주세요.");
     }
 
     /**

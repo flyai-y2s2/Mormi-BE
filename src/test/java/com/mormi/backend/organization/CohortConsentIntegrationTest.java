@@ -59,7 +59,7 @@ class CohortConsentIntegrationTest {
 
     @Test
     void 학급_단위로_아이들을_묶어_조회할_수_있다() throws Exception {
-        Organization org = organizationRepository.save(Organization.of("모르미 초등학교"));
+        Organization org = organizationRepository.save(Organization.of("모르미 초등학교", Organization.newInviteCode()));
         Cohort cohort = cohortRepository.save(Cohort.of(org.getId(), "2반 1차수", "CLASS-2-1"));
 
         long first = 학습자("MORMI-CO-01").get("id").asLong();

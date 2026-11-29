@@ -29,6 +29,7 @@ import tools.jackson.databind.ObjectMapper;
  * 2) 교사 토큰은 학습 경로에, 학생 토큰은 학급 경로에 통하지 않는다 (403)
  * 3) 참여 번호로 가입한 아이가 학급 명단·리포트에 나타난다
  * 4) 다른 기관의 학급은 조회할 수 없다
+ * 5) 기관 이름이 같아도 초대코드 없이는 같은 기관에 합류하지 못한다
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -51,6 +52,22 @@ class EducatorFlowIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "organization_name", organization,
+                                "display_name", name,
+                                "position", "교사",
+                                "login_id", loginId,
+                                "password", AuthTestSupport.PASSWORD))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body);
+    }
+
+    private JsonNode joinWithInviteCode(String inviteCode, String name, String loginId)
+            throws Exception {
+        String body = mockMvc.perform(post("/v1/auth/educators/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "organization_name", "아무 이름",
+                                "organization_invite_code", inviteCode,
                                 "display_name", name,
                                 "position", "교사",
                                 "login_id", loginId,
@@ -180,5 +197,72 @@ class EducatorFlowIntegrationTest {
         mockMvc.perform(get("/v1/cohorts/" + cohortId + "/learners")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + outsider))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 같은_기관_이름으로_가입해도_초대코드가_없으면_다른_기관이_된다() throws Exception {
+        JsonNode owner = educatorSignup("이름같은초등학교", "한교사", "teacherf1");
+        long cohortId = createCohort(owner.get("access_token").asString(), "4반")
+                .get("id").asLong();
+
+        JsonNode impostor = educatorSignup("이름같은초등학교", "가짜교사", "teacherf2");
+
+        assertThat(impostor.get("organization_id").asLong())
+                .isNotEqualTo(owner.get("organization_id").asLong());
+        assertThat(impostor.get("organization_invite_code").asString())
+                .isNotEqualTo(owner.get("organization_invite_code").asString());
+        mockMvc.perform(get("/v1/cohorts/" + cohortId + "/learners")
+                        .header(HttpHeaders.AUTHORIZATION,
+                                "Bearer " + impostor.get("access_token").asString()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 초대코드로_가입한_교사는_같은_기관의_학급을_본다() throws Exception {
+        JsonNode owner = educatorSignup("초대초등학교", "윤교사", "teacherg1");
+        String inviteCode = owner.get("organization_invite_code").asString();
+        assertThat(inviteCode).matches("[A-Z2-9]{10}");
+        long cohortId = createCohort(owner.get("access_token").asString(), "5반")
+                .get("id").asLong();
+
+        // 소문자와 붙임표를 섞어 입력해도 같은 코드로 본다. 함께 보낸 이름은 쓰지 않는다.
+        String typed = inviteCode.substring(0, 5).toLowerCase() + "-" + inviteCode.substring(5);
+        JsonNode member = joinWithInviteCode(typed, "서교사", "teacherg2");
+
+        assertThat(member.get("organization_id").asLong())
+                .isEqualTo(owner.get("organization_id").asLong());
+        assertThat(member.get("organization_name").asString()).isEqualTo("초대초등학교");
+        mockMvc.perform(get("/v1/cohorts/" + cohortId + "/learners")
+                        .header(HttpHeaders.AUTHORIZATION,
+                                "Bearer " + member.get("access_token").asString()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "login_id", "teacherg2", "password", AuthTestSupport.PASSWORD))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.educator.organization_invite_code").value(inviteCode));
+    }
+
+    @Test
+    void 틀린_초대코드나_빈_기관으로는_가입할_수_없다() throws Exception {
+        mockMvc.perform(post("/v1/auth/educators/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "organization_invite_code", "ZZZZZZZZZZ",
+                                "display_name", "오교사", "position", "교사",
+                                "login_id", "teacherh1", "password", AuthTestSupport.PASSWORD))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_invite_code"));
+
+        mockMvc.perform(post("/v1/auth/educators/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "organization_name", "  ",
+                                "display_name", "오교사", "position", "교사",
+                                "login_id", "teacherh2", "password", AuthTestSupport.PASSWORD))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("organization_required"));
     }
 }
