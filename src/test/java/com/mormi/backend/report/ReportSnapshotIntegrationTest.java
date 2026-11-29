@@ -114,7 +114,7 @@ class ReportSnapshotIntegrationTest {
         long first = 완료된_학습("MORMI-SNAP-03");
         long second = 완료된_학습("MORMI-SNAP-04");
 
-        Organization org = organizationRepository.save(Organization.of("스냅샷 초등학교"));
+        Organization org = organizationRepository.save(Organization.of("스냅샷 초등학교", Organization.newInviteCode()));
         Cohort cohort = cohortRepository.save(Cohort.of(org.getId(), "1반", "CLASS-SNAP-1"));
         enrollmentRepository.save(LearnerEnrollment.of(first, cohort.getId()));
         enrollmentRepository.save(LearnerEnrollment.of(second, cohort.getId()));
