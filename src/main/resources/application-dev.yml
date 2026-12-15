@@ -14,3 +14,29 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+# 운영 트래픽(8080)과 관리 엔드포인트를 분리한다. Prometheus는 같은 Docker
+# 네트워크에서 9091로 접근하며, deploy 스크립트는 이 포트를 호스트에 publish하지 않는다.
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9091}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      environment: ${MORMI_METRICS_ENVIRONMENT:pilot}
+    distribution:
+      # 서버에서 미리 계산한 percentile 값이 아니라 누적 bucket을 내보낸다.
+      # 그래야 Prometheus가 여러 시계열을 합친 뒤 p95를 계산할 수 있다.
+      percentiles-histogram:
+        http.server.requests: true
+      minimum-expected-value:
+        http.server.requests: 5ms
+      maximum-expected-value:
+        http.server.requests: 60s

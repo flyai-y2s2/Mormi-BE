@@ -13,7 +13,9 @@ COPY deploy/ncp-deploy.sh /deploy/ncp-deploy.sh
 
 USER mormi
 
-EXPOSE 8080
+# 9091 is documentation for the Docker-internal Actuator listener. The deploy
+# script intentionally publishes neither port on the host.
+EXPOSE 8080 9091
 
 ENV JAVA_OPTS=""
 
